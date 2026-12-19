@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amor y logaritmos — Calculadora</title>
+<style>
+:root{color-scheme:dark;--bg:#111;--panel:#1b1b1b;--red:#d52b35;--muted:#aaa;--line:#383838}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f4f4;font:16px/1.5 system-ui,sans-serif}
+main{max-width:920px;margin:0 auto;padding:28px 18px 60px}
+header{border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:24px}
+h1{margin:0;color:#ff555d;font-size:clamp(2rem,6vw,3.2rem)}.sub{color:var(--muted);margin:.3rem 0 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin:16px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+label{display:block;font-weight:650;margin-bottom:6px}input{width:100%;padding:12px;border-radius:8px;border:1px solid #555;background:#101010;color:white;font-size:1rem}
+button{background:var(--red);color:white;border:0;border-radius:8px;padding:12px 18px;font-weight:700;cursor:pointer;margin-top:16px}
+button:hover{filter:brightness(1.15)}.results{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:18px}
+.result{background:#101010;border:1px solid var(--line);padding:15px;border-radius:10px}.result small{color:var(--muted);display:block}.value{font-size:1.6rem;font-weight:750}
+#error{color:#ff777d;margin-top:12px;min-height:1.4em}
+canvas{width:100%;height:340px;background:#101010;border-radius:10px;margin-top:12px}
+.note{color:var(--muted);font-size:.92rem}.formula{overflow-wrap:anywhere;background:#101010;padding:12px;border-radius:8px}
+footer{color:var(--muted);font-size:.9rem;margin-top:28px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Amor y logaritmos</h1>
+<p class="sub">Calculadora interactiva del modelo logarítmico de intervalos de edad</p>
+</header>
+<section class="card">
+<h2>1. Calibra el modelo</h2>
+<p>Elige una edad de referencia <b>a</b> y el límite superior <b>b</b> que deseas asignarle. El programa calcula el parámetro k.</p>
+<div class="grid">
+<div><label for="a">Edad de referencia (a)</label><input id="a" type="number" min="18" step="any" value="18"></div>
+<div><label for="b">Límite superior elegido (b)</label><input id="b" type="number" min="18.01" step="any" value="23"></div>
+<div><label for="x">Edad que quieres analizar (x)</label><input id="x" type="number" min="18" step="any" value="40"></div>
+</div>
+<button id="calc">Calcular intervalo</button>
+<div id="error" role="status"></div>
+<div class="results">
+<div class="result"><small>Parámetro k</small><div class="value" id="kout">—</div></div>
+<div class="result"><small>Límite inferior</small><div class="value" id="low">—</div></div>
+<div class="result"><small>Límite superior</small><div class="value" id="high">—</div></div>
+</div>
+<p class="note" id="notice"></p>
+</section>
+<section class="card">
+<h2>2. Observa el modelo</h2>
+<p>La curva muestra los límites calculados para distintas edades usando el mismo k.</p>
+<canvas id="plot" width="900" height="340" aria-label="Gráfica de los límites inferior y superior"></canvas>
+<p class="note">La gráfica es ilustrativa y se ajusta automáticamente a la edad analizada.</p>
+</section>
+<section class="card">
+<h2>Las ecuaciones</h2>
+<p class="formula"><b>Calibración:</b> k = ((b/a) − 1) / ln(a)</p>
+<p class="formula"><b>Límite superior:</b> U(x) = x(1 + k ln(x))</p>
+<p class="formula"><b>Límite inferior aproximado:</b> L(x) = max(18, x / (1 + k ln(x)))</p>
+<p class="note">Este es un modelo matemático exploratorio, no una regla científica ni un criterio ético para determinar si una relación es apropiada. El límite inferior es una aproximación y no la inversa exacta de la función superior.</p>
+</section>
+<footer>Proyecto divulgativo. Puedes experimentar con los parámetros y revisar el código fuente.</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+function calc(){
+  $('error').textContent=''; $('notice').textContent='';
+  const a=Number($('a').value), b=Number($('b').value), x=Number($('x').value);
+  if(![a,b,x].every(Number.isFinite)){ $('error').textContent='Introduce valores numéricos finitos.'; return; }
+  if(a<18 || x<18 || b<=a){ $('error').textContent='Usa a ≥ 18, x ≥ 18 y b > a.'; return; }
+  const k=((b/a)-1)/Math.log(a);
+  const d=1+k*Math.log(x);
+  if(!Number.isFinite(k)||!Number.isFinite(d)||d<=0){$('error').textContent='Estos parámetros producen un denominador no válido.';return;}
+  const upper=x*d, raw=x/d, lower=Math.max(18,raw);
+  $('kout').textContent=k.toFixed(6);
+  $('low').textContent=lower.toFixed(2)+' años';
+  $('high').textContent=upper.toFixed(2)+' años';
+  $('notice').textContent=raw<18?'El límite inferior calculado quedó por debajo de 18 y se ajustó al mínimo establecido.':'';
+  draw(k,x,a,b);
+}
+function draw(k,x,a,b){
+ const c=$('plot'),ctx=c.getContext('2d'),W=c.width,H=c.height;
+ ctx.clearRect(0,0,W,H);
+ const xmax=Math.max(75,Math.ceil(x*1.15)), xmin=18;
+ const vals=[]; for(let v=xmin;v<=xmax;v+=1){let d=1+k*Math.log(v);vals.push([v,Math.max(18,v/d),v*d]);}
+ const ymax=Math.max(...vals.map(v=>v[2]),b)*1.08;
+ const L=58,R=18,T=18,B=42,pw=W-L-R,ph=H-T-B;
+ const X=v=>L+(v-xmin)/(xmax-xmin)*pw, Y=v=>T+ph-(v/ymax)*ph;
+ ctx.strokeStyle='#444';ctx.lineWidth=1;ctx.font='13px system-ui';ctx.fillStyle='#aaa';
+ for(let i=0;i<=5;i++){let y=ymax*i/5;ctx.beginPath();ctx.moveTo(L,Y(y));ctx.lineTo(W-R,Y(y));ctx.stroke();ctx.fillText(y.toFixed(0),8,Y(y)+4);}
+ ctx.strokeStyle='#777';ctx.beginPath();ctx.moveTo(L,T);ctx.lineTo(L,H-B);ctx.lineTo(W-R,H-B);ctx.stroke();
+ function line(index,color){ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=3;vals.forEach((v,i)=>{let px=X(v[0]),py=Y(v[index]);i?ctx.lineTo(px,py):ctx.moveTo(px,py)});ctx.stroke();}
+ line(1,'#55aaff');line(2,'#ff555d');
+ ctx.setLineDash([6,5]);ctx.strokeStyle='#ddd';ctx.beginPath();ctx.moveTo(X(18),Y(18));ctx.lineTo(X(xmax),Y(xmax));ctx.stroke();ctx.setLineDash([]);
+ ctx.fillStyle='#55aaff';ctx.fillText('Límite inferior',L+8,T+16);ctx.fillStyle='#ff555d';ctx.fillText('Límite superior',L+150,T+16);ctx.fillStyle='#ddd';ctx.fillText('Edad analizada: '+x,L+310,T+16);
+ ctx.fillStyle='#aaa';ctx.fillText('Edad de referencia (años)',W/2-75,H-10);
+}
+$('calc').addEventListener('click',calc);calc();
+</script>
+</body></html>

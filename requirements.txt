@@ -1,0 +1,1 @@
+# No se requieren paquetes externos para el script Python base.
